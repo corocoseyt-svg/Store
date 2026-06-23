@@ -1,0 +1,356 @@
+// /x===== إدارة المنتجات =====
+const STORAGE_KEY = 'kirastore_products';
+const CART_KEY = 'kirastore_cart';
+
+function getProducts() {
+    const data = localStorage.getItem(STORAGE_KEY);
+    return data ? JSON.parse(data) : [];
+}
+
+function saveProducts(products) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+}
+
+// ===== إدارة السلة =====
+function getCart() {
+    const data = localStorage.getItem(CART_KEY);
+    return data ? JSON.parse(data) : [];
+}
+
+function saveCart(cart) {
+    localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    updateCartBadge();
+}
+
+function updateCartBadge() {
+    const badge = document.getElementById('cartBadge');
+    if (!badge) return;
+    const cart = getCart();
+    const total = cart.reduce((sum, item) => sum + item.qty, 0);
+    badge.textContent = total;
+    badge.style.display = total > 0 ? 'flex' : 'none';
+}
+
+// ===== عرض المنتجات في الصفحة الرئيسية =====
+function displayProducts() {
+    const grid = document.getElementById('productsGrid');
+    if (!grid) return;
+
+    const products = getProducts();
+    const countEl = document.getElementById('productCount');
+    if (countEl) countEl.textContent = products.length;
+
+    if (products.length === 0) {
+        grid.innerHTML = `
+            <div class="empty-state">
+                <p>لا توجد منتجات بعد</p>
+                <a href="admin.html">أضف منتجك الأول</a>
+            </div>
+        `;
+        return;
+    }
+
+    grid.innerHTML = products.map((p, i) => `
+        <div class="product-card">
+            <div class="img-wrap">
+                <span class="card-badge">✦ جديد</span>
+                <img src="${p.image || 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&h=300&fit=crop'}"
+                     alt="${p.name}"
+                     onerror="this.src='https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400&h=300&fit=crop'">
+            </div>
+            <div class="card-body">
+                <h3>${p.name}</h3>
+                <div class="price">${Number(p.price).toLocaleString()} ريال</div>
+                ${p.desc ? `<p class="desc">${p.desc}</p>` : ''}
+                <button class="add-to-cart-btn" onclick="addToCart(${i})">
+                    🛒 أضف للسلة
+                </button>
+            </div>
+        </div>
+    `).join('');
+}
+
+// ===== إضافة للسلة =====
+function addToCart(index) {
+    const products = getProducts();
+    const product = products[index];
+    if (!product) return;
+
+    const cart = getCart();
+    const existing = cart.find(item => item.id === index);
+
+    if (existing) {
+        existing.qty += 1;
+    } else {
+        cart.push({
+            id: index,
+            name: product.name,
+            price: Number(product.price),
+            image: product.image,
+            qty: 1
+        });
+    }
+
+    saveCart(cart);
+    showToast('✅ تمت الإضافة للسلة');
+}
+
+// ===== عرض السلة =====
+function renderCart() {
+    const container = document.getElementById('cartItems');
+    const totalEl = document.getElementById('cartTotal');
+    if (!container) return;
+
+    const cart = getCart();
+    const products = getProducts();
+
+    if (cart.length === 0) {
+        container.innerHTML = '<p class="cart-empty">السلة فارغة</p>';
+        if (totalEl) totalEl.textContent = '0 ريال';
+        return;
+    }
+
+    container.innerHTML = cart.map((item, idx) => `
+        <div class="cart-item">
+            <img src="${item.image || 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=60&h=60&fit=crop'}"
+                 alt="${item.name}"
+                 onerror="this.src='https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=60&h=60&fit=crop'">
+            <div class="cart-item-info">
+                <h4>${item.name}</h4>
+                <div class="cart-item-price">${(item.price * item.qty).toLocaleString()} ريال</div>
+                <div class="cart-item-qty">
+                    <button onclick="changeQty(${idx}, -1)">−</button>
+                    <span>${item.qty}</span>
+                    <button onclick="changeQty(${idx}, 1)">+</button>
+                </div>
+            </div>
+            <button class="cart-item-remove" onclick="removeFromCart(${idx})">✕</button>
+        </div>
+    `).join('');
+
+    const total = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+    if (totalEl) totalEl.textContent = `${total.toLocaleString()} ريال`;
+}
+
+function changeQty(index, delta) {
+    const cart = getCart();
+    if (!cart[index]) return;
+    cart[index].qty += delta;
+    if (cart[index].qty <= 0) {
+        cart.splice(index, 1);
+    }
+    saveCart(cart);
+    renderCart();
+}
+
+function removeFromCart(index) {
+    const cart = getCart();
+    cart.splice(index, 1);
+    saveCart(cart);
+    renderCart();
+}
+
+// ===== فتح/غلق السلة =====
+function toggleCart() {
+    const sidebar = document.getElementById('cartSidebar');
+    const overlay = document.getElementById('cartOverlay');
+    const isOpen = sidebar.classList.contains('open');
+    
+    sidebar.classList.toggle('open');
+    overlay.classList.toggle('active');
+    
+    if (!isOpen) renderCart();
+}
+
+// ===== نافذة الدفع =====
+function showCheckout() {
+    const cart = getCart();
+    if (cart.length === 0) {
+        showToast('⚠️ السلة فارغة، أضف منتجات أولاً');
+        return;
+    }
+
+    // غلق السلة
+    document.getElementById('cartSidebar').classList.remove('open');
+    document.getElementById('cartOverlay').classList.remove('active');
+
+    // عرض ملخص الطلب
+    const container = document.getElementById('orderItems');
+    const totalEl = document.getElementById('orderTotal');
+    
+    container.innerHTML = cart.map(item => `
+        <div class="order-summary-item">
+            <span>${item.name} × ${item.qty}</span>
+            <span>${(item.price * item.qty).toLocaleString()} ريال</span>
+        </div>
+    `).join('');
+
+    const total = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+    totalEl.textContent = `${total.toLocaleString()} ريال`;
+
+    // فتح نافذة الدفع
+    document.getElementById('checkoutModal').classList.add('open');
+    document.getElementById('checkoutOverlay').classList.add('active');
+}
+
+function hideCheckout() {
+    document.getElementById('checkoutModal').classList.remove('open');
+    document.getElementById('checkoutOverlay').classList.remove('active');
+}
+
+// ===== معالجة الدفع =====
+function processPayment(event) {
+    event.preventDefault();
+
+    const name = document.getElementById('fullName').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const address = document.getElementById('address').value.trim();
+    const cardNumber = document.getElementById('cardNumber').value.trim();
+    const expiry = document.getElementById('expiry').value.trim();
+    const cvv = document.getElementById('cvv').value.trim();
+    const paymentMethod = document.querySelector('input[name="payment"]:checked').value;
+
+    // تحقق بسيط
+    if (!name || !phone || !address || !cardNumber || !expiry || !cvv) {
+        showToast('⚠️ الرجاء تعبئة جميع الحقول');
+        return;
+    }
+
+    const cart = getCart();
+    const total = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+
+    // هنا في الواقع ترسل للخادم، لكن للتجربة نحاكي نجاح الدفع
+    const paymentMethods = { visa: '💳 فيزا', mastercard: '💳 ماستركارد', mada: '🏦 مدى' };
+    
+    showToast(`✅ تمت عملية الدفع بنجاح عبر ${paymentMethods[paymentMethod]}!
+مبلغ ${total.toLocaleString()} ريال`);
+    
+    // تفريغ السلة
+    saveCart([]);
+    hideCheckout();
+    renderCart();
+    updateCartBadge();
+    displayProducts();
+    
+    // إعادة تعيين الفورم
+    document.getElementById('paymentForm').reset();
+}
+
+// ===== تحسين إدخال رقم البطاقة =====
+document.addEventListener('DOMContentLoaded', function() {
+    const cardInput = document.getElementById('cardNumber');
+    if (cardInput) {
+        cardInput.addEventListener('input', function(e) {
+            let value = e.target.value.replace(/\D/g, '');
+            let formatted = '';
+            for (let i = 0; i < value.length && i < 16; i++) {
+                if (i > 0 && i % 4 === 0) formatted += ' ';
+                formatted += value[i];
+            }
+            e.target.value = formatted;
+        });
+    }
+
+    const expiryInput = document.getElementById('expiry');
+    if (expiryInput) {
+        expiryInput.addEventListener('input', function(e) {
+            let value = e.target.value.replace(/\D/g, '');
+            if (value.length >= 2) {
+                value = value.substring(0, 2) + '/' + value.substring(2, 4);
+            }
+            e.target.value = value;
+        });
+    }
+
+    const cvvInput = document.getElementById('cvv');
+    if (cvvInput) {
+        cvvInput.addEventListener('input', function(e) {
+            e.target.value = e.target.value.replace(/\D/g, '').substring(0, 4);
+        });
+    }
+});
+
+// ===== عرض المنتجات في لوحة التحكم =====
+function displayAdminProducts() {
+    const container = document.getElementById('adminProducts');
+    if (!container) return;
+
+    const products = getProducts();
+
+    if (products.length === 0) {
+        container.innerHTML = '<p>لم تضف أي منتج بعد</p>';
+        return;
+    }
+
+    container.innerHTML = products.map((p, i) => `
+        <div class="admin-product-item">
+            <img src="${p.image || 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=60&h=60&fit=crop'}"
+                 alt="${p.name}"
+                 onerror="this.src='https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=60&h=60&fit=crop'">
+            <div class="info">
+                <h4>${p.name}</h4>
+                <span>${Number(p.price).toLocaleString()} ريال</span>
+                ${p.desc ? `<p>${p.desc}</p>` : ''}
+            </div>
+            <button class="delete-btn" onclick="deleteProduct(${i})">حذف</button>
+        </div>
+    `).join('');
+}
+
+// ===== إضافة منتج =====
+function addProduct(event) {
+    event.preventDefault();
+
+    const name = document.getElementById('productName').value.trim();
+    const price = document.getElementById('productPrice').value;
+    const image = document.getElementById('productImage').value.trim();
+    const desc = document.getElementById('productDesc').value.trim();
+
+    if (!name || !price) {
+        showToast('⚠️ الرجاء إدخال اسم المنتج والسعر');
+        return;
+    }
+
+    const products = getProducts();
+    products.push({ name, price, image, desc });
+    saveProducts(products);
+    document.getElementById('productForm').reset();
+    displayAdminProducts();
+    showToast('✅ تم إضافة المنتج بنجاح');
+}
+
+// ===== حذف منتج =====
+function deleteProduct(index) {
+    if (!confirm('هل أنت متأكد من الحذف؟')) return;
+    const products = getProducts();
+    products.splice(index, 1);
+    saveProducts(products);
+    displayAdminProducts();
+    if (document.getElementById('productsGrid')) displayProducts();
+}
+
+// ===== رسالة توست =====
+function showToast(message) {
+    let toast = document.querySelector('.toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.className = 'toast';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3000);
+}
+
+// ===== الربط عند التحميل =====
+document.addEventListener('DOMContentLoaded', function() {
+    displayProducts();
+    displayAdminProducts();
+    updateCartBadge();
+
+    const form = document.getElementById('productForm');
+    if (form) form.addEventListener('submit', addProduct);
+
+    const paymentForm = document.getElementById('paymentForm');
+    if (paymentForm) paymentForm.addEventListener('submit', processPayment);
+});

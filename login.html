@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kirastore — دخول الإدارة</title>
+    <link rel="stylesheet" href="../style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <span class="brand-icon">✦</span>
+                <span class="brand-text">Kirastore</span>
+            </div>
+            <div class="nav-links">
+                <a href="../index.html" class="nav-link">الرئيسية</a>
+                <a href="login.html" class="nav-link active">الإدارة</a>
+            </div>
+        </div>
+    </nav>
+
+    <section class="auth-section">
+        <div class="auth-card">
+            <div class="auth-header">
+                <span class="brand-icon">✦</span>
+                <h2>دخول الإدارة</h2>
+                <p>فريق Kirastore فقط</p>
+            </div>
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>اسم المستخدم</label>
+                    <input type="text" id="username" placeholder="admin" required>
+                </div>
+                <div class="form-group">
+                    <label>كلمة المرور</label>
+                    <input type="password" id="password" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn-primary">دخول</button>
+            </form>
+            <p class="auth-error" id="authError"></p>
+        </div>
+    </section>
+
+    <footer class="footer">
+        <div class="footer-content">
+            <div class="footer-brand">
+                <span class="brand-icon">✦</span>
+                <span>Kirastore</span>
+            </div>
+            <p>© 2026 — صنع بحب</p>
+        </div>
+    </footer>
+
+    <script>
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const user = document.getElementById('username').value.trim();
+            const pass = document.getElementById('password').value.trim();
+            
+            if (user === 'admin' && pass === 'kirastore2026') {
+                localStorage.setItem('kirastore_admin', 'true');
+                window.location.href = 'dashboard.html';
+            } else {
+                document.getElementById('authError').textContent = '❌ اسم المستخدم أو كلمة المرور خطأ';
+            }
+        });
+
+        // لو الأدمن مسجل دخوله بالفعل، حول للوحة التحكم
+        if (localStorage.getItem('kirastore_admin') === 'true') {
+            window.location.href = 'dashboard.html';
+        }
+    </script>
+</body>
+</html>
